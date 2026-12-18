@@ -1,0 +1,16 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-external-services
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: infra-coredns
+  interval: 15m
+  path: ./clusters/tazlab-k3s/infra/external-services
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  timeout: 5m

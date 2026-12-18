@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: external-services
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: external-services
+spec:
+  type: ExternalName
+  externalName: postgres.magellanic-gondola.ts.net
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
