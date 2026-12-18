@@ -7,7 +7,7 @@ spec:
   dependsOn:
     - name: infra-coredns
   interval: 15m
-  path: ./clusters/tazlab-k3s/infra/external-services
+  path: ./infrastructure/tazlab-k3s/external-services
   prune: true
   wait: true
   sourceRef:

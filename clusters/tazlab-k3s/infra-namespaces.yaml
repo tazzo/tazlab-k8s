@@ -5,7 +5,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 15m
-  path: ./clusters/tazlab-k3s/infra/namespaces
+  path: ./infrastructure/tazlab-k3s/namespaces
   prune: true
   wait: true
   sourceRef:

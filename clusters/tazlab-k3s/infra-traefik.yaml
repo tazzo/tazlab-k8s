@@ -7,7 +7,7 @@ spec:
   dependsOn:
     - name: infra-namespaces
   interval: 15m
-  path: ./clusters/tazlab-k3s/infra/traefik
+  path: ./infrastructure/tazlab-k3s/traefik
   prune: true
   wait: true
   retryInterval: 1m

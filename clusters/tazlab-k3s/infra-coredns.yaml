@@ -5,7 +5,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 15m
-  path: ./clusters/tazlab-k3s/infra/coredns
+  path: ./infrastructure/tazlab-k3s/coredns
   prune: true
   wait: true
   sourceRef:

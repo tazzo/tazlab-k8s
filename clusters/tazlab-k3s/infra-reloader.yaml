@@ -5,7 +5,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 15m
-  path: ./clusters/tazlab-k3s/infra/reloader
+  path: ./infrastructure/tazlab-k3s/reloader
   prune: true
   wait: true
   retryInterval: 1m
