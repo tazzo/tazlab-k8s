@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base/hugo-blog/hugo-blog.yaml
+  - ../../base/hugo-blog/middlewares.yaml
+patches:
+  - path: ingress-patch.yaml
