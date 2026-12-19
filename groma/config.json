@@ -1,0 +1,29 @@
+{
+  "scanners": [
+    {
+      "id": "tazlab-infra",
+      "source": "../tazlab-cloud/tools/groma-scanner-infra",
+      "include": [
+        "ansible/playbook.yml",
+        "ansible/infra.yml",
+        "ansible/group_vars/*.yml",
+        "ansible/roles/*/tasks/*.yml",
+        "ansible/roles/*/defaults/*.yml",
+        "ansible/roles/*/templates/*",
+        "stacks/**/*",
+        "scripts/*.sh",
+        "clusters/tazlab-k3s/**/*.yaml",
+        "apps/tazlab-k3s/**/*.yaml",
+        "infrastructure/tazlab-k3s/**/*.yaml"
+      ],
+      "exclude": [
+        "**/*.md",
+        "**/.git/**",
+        "**/groma/**",
+        "**/backlog/**"
+      ]
+    }
+  ],
+  "workSources": [],
+  "webHost": "127.0.0.1"
+}
