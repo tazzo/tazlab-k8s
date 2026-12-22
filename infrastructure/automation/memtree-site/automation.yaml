@@ -1,0 +1,48 @@
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: memtree-site
+  namespace: flux-system
+spec:
+  image: tazzo/tazlab-memtree-site
+  interval: 1m
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: memtree-site
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: memtree-site
+  policy:
+    numerical:
+      order: asc
+  filterTags:
+    pattern: '^memtree-site-(?P<value>[0-9]+)-.*$'
+    extract: '$value'
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageUpdateAutomation
+metadata:
+  name: memtree-site
+  namespace: flux-system
+spec:
+  interval: 1m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  git:
+    checkout:
+      ref:
+        branch: master
+    commit:
+      author:
+        email: fluxcdbot@tazlab.net
+        name: fluxcdbot
+      messageTemplate: 'chore: self-update memtree-site image [skip ci]'
+    push:
+      branch: master
+  update:
+    path: ./apps/base/memtree-site
+    strategy: Setters

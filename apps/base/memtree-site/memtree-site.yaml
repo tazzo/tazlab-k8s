@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: memtree-site
+  namespace: memtree-site
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: memtree-site
+  template:
+    metadata:
+      labels:
+        app: memtree-site
+        app.kubernetes.io/name: memtree-site
+    spec:
+      containers:
+        - name: web
+          image: tazzo/tazlab-memtree-site:latest # {"$imagepolicy": "flux-system:memtree-site"}
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 20
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: memtree-site
+  namespace: memtree-site
+spec:
+  ports:
+    - port: 80
+      targetPort: 80
+  selector:
+    app: memtree-site
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: memtree-site-ingress
+  namespace: memtree-site
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web, websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: "Memtree"
+    gethomepage.dev/group: "Developer"
+    gethomepage.dev/icon: "mdi-file-tree-outline"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - memtree.tazlab.net
+      secretName: memtree-tazlab.net-tls
+  rules:
+    - host: memtree.tazlab.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: memtree-site
+                port:
+                  number: 80

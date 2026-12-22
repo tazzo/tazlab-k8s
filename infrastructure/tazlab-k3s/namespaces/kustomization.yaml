@@ -4,5 +4,6 @@ resources:
   - ../../operators/hugo-blog
   - ../../operators/hugo-wiki
   - ../../operators/ambrogio-site
+  - ../../operators/memtree-site
   - ../../operators/teaching
   - ../../operators/halloween
