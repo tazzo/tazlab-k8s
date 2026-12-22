@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: web
-          image: tazzo/tazlab-memtree-site:memtree-site-4-c5dc9c97366ef10da90e05965680d79391c8d7e4 # {"$imagepolicy": "flux-system:memtree-site"}
+          image: tazzo/tazlab-memtree-site:memtree-site-5-e6ef4bb69844d28f01ed34a816bf5056a1c77d9f # {"$imagepolicy": "flux-system:memtree-site"}
           ports:
             - containerPort: 80
           readinessProbe:
