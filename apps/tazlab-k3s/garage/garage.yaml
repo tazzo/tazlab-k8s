@@ -1,0 +1,532 @@
+# Garage single-node S3 exchange for TazLab agents (namespace: garage).
+#
+# Exposure model:
+#   - The S3 API (127.0.0.1:3900) and admin UI/API (3903) are reachable from the
+#     tailnet ONLY through the tailscale sidecar (Tailscale Serve, HTTPS :443,
+#     hostname garage.magellanic-gondola.ts.net, tag:ai-agent).
+#   - No Ingress, no NodePort, no public hostname.
+#   - The S3 bucket path /agent-exchange is proxied by Tailscale Serve to the
+#     local S3 API; / goes to the Garage admin UI/API.
+#   - The admin API also has a ClusterIP Service used only by the namespace's
+#     usage-report CronJob (Bearer token required).
+#
+# Secrets are NOT in this file. They are provisioned imperatively into
+# namespace/garage (see README.md):
+#   - Secret garage-secrets     keys: rpc_secret, admin_token, metrics_token
+#   - Secret garage-ts-authkey  key:  TS_AUTHKEY (single-use, tag:ai-agent)
+#
+# Runtime bucket state (created once via `garage` CLI, see README.md):
+#   - bucket agent-exchange, quota 512MiB / 500 objects,
+#     lifecycle: expire objects after 30 days, abort incomplete MPU after 1 day
+#   - key popi-exchange     (read+write on agent-exchange only)
+#   - key internal-exchange (read+write on agent-exchange only)
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: garage-meta
+  namespace: garage
+  labels:
+    app.kubernetes.io/name: garage
+    app.kubernetes.io/part-of: garage
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 256Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: garage-data
+  namespace: garage
+  labels:
+    app.kubernetes.io/name: garage
+    app.kubernetes.io/part-of: garage
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: garage-ts-state
+  namespace: garage
+  labels:
+    app.kubernetes.io/name: garage
+    app.kubernetes.io/part-of: garage
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 128Mi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: garage-config
+  namespace: garage
+  labels:
+    app.kubernetes.io/name: garage
+    app.kubernetes.io/part-of: garage
+data:
+  # rpc_secret, admin_token and metrics_token are injected via environment
+  # variables from Secret garage-secrets (never stored in this ConfigMap).
+  garage.toml: |
+    metadata_dir = "/var/lib/garage/meta"
+    data_dir = "/var/lib/garage/data"
+    db_engine = "sqlite"
+    replication_factor = 1
+    rpc_bind_addr = "127.0.0.1:3901"
+    rpc_public_addr = "127.0.0.1:3901"
+    use_local_tz = false
+
+    [s3_api]
+    api_bind_addr = "127.0.0.1:3900"
+    s3_region = "garage"
+    public_endpoint = "https://garage.magellanic-gondola.ts.net"
+    public_endpoint_path_style = true
+
+    [admin]
+    api_bind_addr = "0.0.0.0:3903"
+    metrics_require_token = true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: garage-serve-config
+  namespace: garage
+  labels:
+    app.kubernetes.io/name: garage
+    app.kubernetes.io/part-of: garage
+data:
+  # Tailscale Serve (HTTPS :443). Go ServeMux semantics strip the matched
+  # mount path before proxying, so the target URL re-adds /agent-exchange:
+  #   /agent-exchange/  -> S3 API (objects + bucket operations)
+  #   /agent-exchange   -> S3 API (list objects without trailing slash)
+  #   /                 -> Garage admin UI + admin API
+  # Garage S3 therefore sees normal path-style URLs (/agent-exchange/<key>).
+  serve.json: |
+    {
+      "TCP": {
+        "443": {
+          "HTTPS": true
+        }
+      },
+      "Web": {
+        "${TS_CERT_DOMAIN}:443": {
+          "Handlers": {
+            "/agent-exchange": {
+              "Proxy": "http://127.0.0.1:3900/agent-exchange"
+            },
+            "/agent-exchange/": {
+              "Proxy": "http://127.0.0.1:3900/agent-exchange"
+            },
+            "/": {
+              "Proxy": "http://127.0.0.1:3903"
+            }
+          }
+        }
+      }
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: garage-usage-config
+  namespace: garage
+  labels:
+    app.kubernetes.io/name: garage
+    app.kubernetes.io/part-of: garage
+data:
+  usage.py: |
+    #!/usr/bin/env python3
+    """Log one JSON usage line for Garage and the agent-exchange bucket."""
+    import json
+    import os
+    import urllib.request
+
+    BASE = "http://garage-admin.garage.svc.cluster.local:3903"
+    TOKEN = os.environ["GARAGE_ADMIN_TOKEN"]
+
+
+    def get(path):
+        req = urllib.request.Request(
+            BASE + path,
+            headers={"Authorization": "Bearer " + TOKEN, "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return json.load(resp)
+
+
+    def main():
+        health = get("/v2/GetClusterHealth")
+        stats = get("/v2/GetClusterStatistics")
+        bucket = get("/v2/GetBucketInfo?globalAlias=agent-exchange")
+        quotas = bucket.get("quotas") or {}
+        max_size = quotas.get("maxSize")
+        used = bucket.get("bytes") or 0
+        summary = {
+            "cluster_status": health.get("status"),
+            "connected_nodes": health.get("connectedNodes"),
+            "known_nodes": health.get("knownNodes"),
+            "bucket": "agent-exchange",
+            "objects": bucket.get("objects"),
+            "bytes": used,
+            "unfinished_uploads": bucket.get("unfinishedUploads"),
+            "unfinished_multipart_uploads": bucket.get("unfinishedMultipartUploads"),
+            "max_objects": quotas.get("maxObjects"),
+            "max_size": max_size,
+            "used_pct_of_quota": (round(100.0 * used / max_size, 2) if max_size else None),
+            "total_objects": stats.get("totalObjectCount"),
+            "total_bytes": stats.get("totalObjectBytes"),
+            "data_avail": stats.get("dataAvail"),
+            "metadata_avail": stats.get("metadataAvail"),
+        }
+        print("GARAGE_USAGE " + json.dumps(summary, sort_keys=True), flush=True)
+
+
+    if __name__ == "__main__":
+        main()
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: garage-admin
+  namespace: garage
+  labels:
+    app.kubernetes.io/name: garage
+    app.kubernetes.io/part-of: garage
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: garage
+  ports:
+    - name: admin
+      port: 3903
+      targetPort: admin
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: garage
+  namespace: garage
+  labels:
+    app.kubernetes.io/name: garage
+    app.kubernetes.io/part-of: garage
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
+  progressDeadlineSeconds: 300
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: garage
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: garage
+        app.kubernetes.io/part-of: garage
+    spec:
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 30
+      automountServiceAccountToken: false
+      initContainers:
+        # Fresh local-path PVCs are root-owned: hand meta/data to uid/gid 1000
+        # (Garage runs non-root with a read-only root filesystem).
+        - name: init-storage
+          image: busybox:1.37.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              mkdir -p /var/lib/garage/meta /var/lib/garage/data
+              chown -R 1000:1000 /var/lib/garage/meta /var/lib/garage/data
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "FOWNER", "DAC_OVERRIDE"]
+          resources:
+            requests:
+              cpu: 5m
+              memory: 8Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          volumeMounts:
+            - name: meta
+              mountPath: /var/lib/garage/meta
+            - name: data
+              mountPath: /var/lib/garage/data
+      containers:
+        - name: garage
+          image: dxflrs/garage:v2.6.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - /garage
+          args:
+            - server
+            - --single-node
+          env:
+            - name: GARAGE_RPC_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: garage-secrets
+                  key: rpc_secret
+            - name: GARAGE_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: garage-secrets
+                  key: admin_token
+            - name: GARAGE_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: garage-secrets
+                  key: metrics_token
+            - name: NO_COLOR
+              value: "1"
+          ports:
+            - name: s3
+              containerPort: 3900
+              protocol: TCP
+            - name: admin
+              containerPort: 3903
+              protocol: TCP
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /health
+              port: admin
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: admin
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: admin
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/garage.toml
+              subPath: garage.toml
+              readOnly: true
+            - name: meta
+              mountPath: /var/lib/garage/meta
+            - name: data
+              mountPath: /var/lib/garage/data
+            - name: tmp
+              mountPath: /tmp
+        - name: tailscale
+          image: tailscale/tailscale:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TS_AUTHKEY
+              valueFrom:
+                secretKeyRef:
+                  name: garage-ts-authkey
+                  key: TS_AUTHKEY
+            - name: TS_KUBE_SECRET
+              value: ""
+            - name: TS_STATE_DIR
+              value: /var/lib/tailscale
+            - name: TS_USERSPACE
+              value: "false"
+            - name: TS_AUTH_ONCE
+              value: "true"
+            - name: TS_HOSTNAME
+              value: garage
+            - name: TS_EXTRA_ARGS
+              value: "--advertise-tags=tag:ai-agent"
+            - name: TS_SERVE_CONFIG
+              value: /config/serve.json
+            - name: TS_ENABLE_HEALTH_CHECK
+              value: "true"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              add: ["NET_ADMIN"]
+          ports:
+            - name: ts-health
+              containerPort: 9002
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 9002
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 9002
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 9002
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          volumeMounts:
+            - name: tun
+              mountPath: /dev/net/tun
+            - name: ts-state
+              mountPath: /var/lib/tailscale
+            - name: ts-serve
+              mountPath: /config
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: garage-config
+            items:
+              - key: garage.toml
+                path: garage.toml
+        - name: meta
+          persistentVolumeClaim:
+            claimName: garage-meta
+        - name: data
+          persistentVolumeClaim:
+            claimName: garage-data
+        - name: ts-state
+          persistentVolumeClaim:
+            claimName: garage-ts-state
+        - name: ts-serve
+          configMap:
+            name: garage-serve-config
+            items:
+              - key: serve.json
+                path: serve.json
+        - name: tmp
+          emptyDir: {}
+        - name: tun
+          hostPath:
+            path: /dev/net/tun
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: garage-usage-report
+  namespace: garage
+  labels:
+    app.kubernetes.io/name: garage
+    app.kubernetes.io/part-of: garage
+spec:
+  schedule: "15 */6 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: garage-usage-report
+        app.kubernetes.io/part-of: garage
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 60
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: garage-usage-report
+            app.kubernetes.io/part-of: garage
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: usage
+              image: python:3.11-slim-bookworm
+              imagePullPolicy: IfNotPresent
+              command:
+                - python3
+                - -u
+                - /app/usage.py
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: GARAGE_ADMIN_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: garage-secrets
+                      key: admin_token
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 100m
+                  memory: 64Mi
+              volumeMounts:
+                - name: usage-script
+                  mountPath: /app
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: usage-script
+              configMap:
+                name: garage-usage-config
+                defaultMode: 0555
+            - name: tmp
+              emptyDir: {}

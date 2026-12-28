@@ -6,3 +6,4 @@ resources:
   - ../../operators/ambrogio-site
   - ../../operators/memtree-site
   - ../../operators/teaching
+  - ../../operators/garage
