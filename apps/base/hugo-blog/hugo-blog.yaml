@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: blog
-          image: tazzo/tazlab-blog:blog-127-2f6b576e09400f2fde9742d90ba2ded6040700c6 # {"$imagepolicy": "flux-system:hugo-blog"}
+          image: tazzo/tazlab-blog:blog-128-629284f0ad2e250a407bbd6ca765abba79c9ca2a # {"$imagepolicy": "flux-system:hugo-blog"}
           ports:
             - containerPort: 80
           readinessProbe:
