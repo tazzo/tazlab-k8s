@@ -13,9 +13,9 @@
 #             Sparkplug B NBIRTH/DBIRTH/NDATA/DDATA on edl-mqtt and consuming
 #             DCMD ActionCommand v1 (idempotent acks on DDATA). Each boot uses a
 #             unique run family sim_20261228_001_b<UTC MMDDHHMMSS>_cNN.
-#   edl-ui    Deployment: live operator UI (same Pod as before with the dedicated
-#             Tailscale sidecar, same hostname exceptions.magellanic-gondola.ts.net,
-#             same PVC edl-ts-state identity). Subscribes spBv1.0/tazlab/#,
+#   edl-ui    Deployment: live Simulations Control Center UI (same Pod with the dedicated
+#             Tailscale sidecar, hostname simulations.magellanic-gondola.ts.net,
+#             same PVC edl-ts-state identity). Subscribes spBv1.0/tazlab/# and MiravoWorks/#,
 #             runs filter -> agent -> SQLite on the edl-ui-data PVC, exposes the
 #             operator UI on 127.0.0.1:8787, publishes operator decisions as
 #             ActionCommand v1 DCMD on edl-mqtt, records simulator acks.
@@ -24,8 +24,8 @@
 #   - Secret     event-driven/edl-ts-authkey  key TS_AUTHKEY (single-use,
 #                                              preauthorized, tag:ai-agent;
 #                                              only needed for the first Tailscale join)
-#   - Local image edl-runtime:1.1.0 built from pi-roam/deploy/Dockerfile
-#                 (docker build -f pi-roam/deploy/Dockerfile -t edl-runtime:1.1.0 .;
+#   - Local image edl-runtime:1.1.1 built from pi-roam/deploy/Dockerfile
+#                 (docker build -f pi-roam/deploy/Dockerfile -t edl-runtime:1.1.1 .;
 #                  import into K3s containerd, see pi-roam/deploy/README.md)
 #
 # The previous ConfigMap/edl-ui-code bundle (make_code_configmap.py) is no longer
@@ -177,7 +177,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: edl-sim
-          image: edl-runtime:1.1.0
+          image: edl-runtime:1.1.1
           imagePullPolicy: IfNotPresent
           command:
             - python3
@@ -348,7 +348,7 @@ spec:
         # Fresh local-path volumes are root-owned: normalize /data to uid/gid 1000
         # (the app container runs read-only as 1000). Existing files are kept.
         - name: setup-data
-          image: edl-runtime:1.1.0
+          image: edl-runtime:1.1.1
           imagePullPolicy: IfNotPresent
           command:
             - python3
@@ -381,7 +381,7 @@ spec:
               mountPath: /data
       containers:
         - name: edl-ui
-          image: edl-runtime:1.1.0
+          image: edl-runtime:1.1.1
           imagePullPolicy: IfNotPresent
           command:
             - python3
@@ -491,7 +491,7 @@ spec:
             - name: TS_AUTH_ONCE
               value: "true"
             - name: TS_HOSTNAME
-              value: exceptions
+              value: simulations
             - name: TS_EXTRA_ARGS
               value: "--advertise-tags=tag:ai-agent"
             - name: TS_SERVE_CONFIG

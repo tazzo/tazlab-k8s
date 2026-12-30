@@ -1,9 +1,9 @@
 # Event-Driven Logistics (tazlab-k3s)
 
-Flux-managed copy of `tazzo/event-driven-logistics@ab59784`
+Flux-managed copy of `tazzo/event-driven-logistics`
 (`pi-roam/deploy/manifest.yaml`): three workloads in namespace `event-driven`
 (`edl-mqtt`, `edl-sim`, `edl-ui` with Tailscale sidecar serving
-`https://exceptions.magellanic-gondola.ts.net`), PVCs `edl-ui-data` and
+`https://simulations.magellanic-gondola.ts.net`), PVCs `edl-ui-data` and
 `edl-ts-state`, and the Tailscale Serve config.
 
 ## Flux
@@ -36,7 +36,7 @@ Flux-managed copy of `tazzo/event-driven-logistics@ab59784`
 
 ## Image pins and local image
 
-- `edl-runtime:1.1.0` (init + app containers of `edl-ui`, and `edl-sim`) is
+- `edl-runtime:1.1.1` (init + app containers of `edl-ui`, and `edl-sim`) is
   pinned and loaded locally into K3s containerd; it is not in a registry.
 - `eclipse-mosquitto:2` is pinned to an explicit tag.
 - The Tailscale sidecar is pinned to the live-verified image digest:
