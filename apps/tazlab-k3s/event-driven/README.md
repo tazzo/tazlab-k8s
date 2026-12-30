@@ -36,7 +36,7 @@ Flux-managed copy of `tazzo/event-driven-logistics@ab59784`
 
 ## Image pins and local image
 
-- `edl-runtime:1.0.2` (init + app containers of `edl-ui`, and `edl-sim`) is
+- `edl-runtime:1.1.0` (init + app containers of `edl-ui`, and `edl-sim`) is
   pinned and loaded locally into K3s containerd; it is not in a registry.
 - `eclipse-mosquitto:2` is pinned to an explicit tag.
 - The Tailscale sidecar is pinned to the live-verified image digest:
