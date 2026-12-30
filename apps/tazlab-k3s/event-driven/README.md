@@ -36,9 +36,13 @@ Flux-managed copy of `tazzo/event-driven-logistics`
 
 ## Image pins and local image
 
-- `edl-runtime:1.1.1` (init + app containers of `edl-ui`, and `edl-sim`) is
+- `edl-runtime:1.1.2` (init + app containers of `edl-ui`, and `edl-sim`) is
   pinned and loaded locally into K3s containerd; it is not in a registry.
 - `eclipse-mosquitto:2` is pinned to an explicit tag.
+- Timezone policy (2026-12-30): persistence/API/MQTT timestamps stay UTC; the
+  UI renders `Europe/Rome`. `edl-ui` sets `TZ=Europe/Rome` and
+  `EDL_DISPLAY_TZ=Europe/Rome` (collector labels + /api/meta single source);
+  `edl-sim` stays UTC.
 - The Tailscale sidecar is pinned to the live-verified image digest:
   `tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4`.
   Changing from `latest` rolls `edl-ui` once (same image bytes); coordinate

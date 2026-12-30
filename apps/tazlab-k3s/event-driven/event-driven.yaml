@@ -24,8 +24,8 @@
 #   - Secret     event-driven/edl-ts-authkey  key TS_AUTHKEY (single-use,
 #                                              preauthorized, tag:ai-agent;
 #                                              only needed for the first Tailscale join)
-#   - Local image edl-runtime:1.1.1 built from pi-roam/deploy/Dockerfile
-#                 (docker build -f pi-roam/deploy/Dockerfile -t edl-runtime:1.1.1 .;
+#   - Local image edl-runtime:1.1.2 built from pi-roam/deploy/Dockerfile
+#                 (docker build -f pi-roam/deploy/Dockerfile -t edl-runtime:1.1.2 .;
 #                  import into K3s containerd, see pi-roam/deploy/README.md)
 #
 # The previous ConfigMap/edl-ui-code bundle (make_code_configmap.py) is no longer
@@ -177,7 +177,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: edl-sim
-          image: edl-runtime:1.1.1
+          image: edl-runtime:1.1.2
           imagePullPolicy: IfNotPresent
           command:
             - python3
@@ -348,7 +348,7 @@ spec:
         # Fresh local-path volumes are root-owned: normalize /data to uid/gid 1000
         # (the app container runs read-only as 1000). Existing files are kept.
         - name: setup-data
-          image: edl-runtime:1.1.1
+          image: edl-runtime:1.1.2
           imagePullPolicy: IfNotPresent
           command:
             - python3
@@ -381,7 +381,7 @@ spec:
               mountPath: /data
       containers:
         - name: edl-ui
-          image: edl-runtime:1.1.1
+          image: edl-runtime:1.1.2
           imagePullPolicy: IfNotPresent
           command:
             - python3
@@ -416,6 +416,11 @@ spec:
               value: /app/sim/scenarios/scenario1.rules.json
             - name: EDL_SCENARIO_FILE
               value: /app/sim/scenarios/scenario1.json
+            # Display timezone: data/API/logs stay UTC; UI renders Europe/Rome.
+            - name: TZ
+              value: Europe/Rome
+            - name: EDL_DISPLAY_TZ
+              value: Europe/Rome
             # Default proposal provider is deterministic "local" (no secrets).
             # Optional OpenAI-compatible provider: supply EDL_LLM_BASE_URL,
             # EDL_LLM_MODEL, EDL_LLM_API_KEY from a Kubernetes Secret via envFrom/
